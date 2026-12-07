@@ -259,15 +259,31 @@ export default function Home() {
     (m: ExtraMetric) => {
       type Row = Record<string, unknown> & { school_name: string; math_pct_prof?: number | null };
 
+      // School-level x value. student_teacher_ratio may be absent from older
+      // imports, so derive it from enrollment / teachers_fte when needed.
+      const xOf = (s: Row): number | null => {
+        const v = s[m.schoolField];
+        if (typeof v === 'number' && isFinite(v)) return v;
+        if (m.key === 'student_teacher_ratio') {
+          const e = s.enrollment as number | null | undefined;
+          const t = s.teachers_fte as number | null | undefined;
+          if (e != null && t != null && t > 0) return +(e / t).toFixed(2);
+        }
+        return null;
+      };
+      const toPoints = (rows: Row[]) =>
+        rows.flatMap(s => {
+          const x = xOf(s);
+          return x != null && s.math_pct_prof != null
+            ? [{ x, y: s.math_pct_prof as number, name: s.school_name }]
+            : [];
+        });
+
       let scatter: { x: number; y: number; name: string }[] = [];
       if (selectedState && selectedCounty) {
-        scatter = ((schools ?? []) as unknown as Row[])
-          .filter(s => s[m.schoolField] != null && s.math_pct_prof != null)
-          .map(s => ({ x: s[m.schoolField] as number, y: s.math_pct_prof as number, name: s.school_name }));
+        scatter = toPoints((schools ?? []) as unknown as Row[]);
       } else if (selectedState) {
-        scatter = ((statedistricts ?? []) as unknown as Row[])
-          .filter(s => s[m.schoolField] != null && s.math_pct_prof != null)
-          .map(s => ({ x: s[m.schoolField] as number, y: s.math_pct_prof as number, name: s.school_name }));
+        scatter = toPoints((statedistricts ?? []) as unknown as Row[]);
       } else {
         scatter = ((states ?? []) as unknown as (Record<string, unknown> & { state: string; avg_math_pct_prof: number })[])
           .filter(s => s[m.avgKey] != null && s.avg_math_pct_prof != null)
@@ -289,6 +305,12 @@ export default function Home() {
           count: s?.[m.nKey] as number | undefined,
           label: ABBR_TO_NAME[selectedState] ?? selectedState,
         };
+      }
+
+      // Fallback: precomputed r missing (older Convex import) → compute from
+      // the school points on screen, same n ≥ 3 rule as the export script.
+      if (pearson && pearson.r == null) {
+        pearson = { ...pearson, r: pearsonR(scatter), count: scatter.length };
       }
 
       const loading =
@@ -607,11 +629,24 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ── 02 Other factors ── */}
+      {/* ── 02 Income brackets ── */}
       {ready && (
         <section className="pt-20 space-y-5">
           <SectionHead
             n="02"
+            kicker="By income bracket"
+            title="How proficiency shifts as wealth rises"
+            dek={`${unit[0].toUpperCase() + unit.slice(1)} in ${placeLabel}, split into five equal-sized income groups. Darker segments are higher-scoring.`}
+          />
+          <IncomeBracketChart data={scatterData} loading={scatterLoading} unitLabel={unit} />
+        </section>
+      )}
+
+      {/* ── 03 Other factors ── */}
+      {ready && (
+        <section className="pt-20 space-y-5">
+          <SectionHead
+            n="03"
             kicker="Beyond income"
             title="Three other things that might matter"
             dek="Same drill-down, different suspects. Each panel compares one factor with math proficiency."
@@ -637,6 +672,7 @@ export default function Home() {
                   xLabel={selectedState ? metric.xLabel : `Avg ${metric.xLabel}`}
                   yLabel={selectedState ? 'Math %' : 'Avg math %'}
                   onPointClick={handleScatterClick}
+                  emptyLabel={selectedState ? undefined : 'Pick a state to plot its schools'}
                 />
               </div>
             ))}
@@ -644,29 +680,16 @@ export default function Home() {
         </section>
       )}
 
-      {/* ── 03 AI narrative + Q&A ── */}
+      {/* ── 04 AI narrative + Q&A ── */}
       {ready && (
         <section className="pt-20 space-y-5">
           <SectionHead
-            n="03"
+            n="04"
             kicker="Ask the data"
             title="What stands out here?"
             dek="A short summary of whatever is on screen, plus room for your own questions."
           />
           <InsightsPanel context={insightsContext} ready={insightsReady} />
-        </section>
-      )}
-
-      {/* ── 04 Income brackets ── */}
-      {ready && (
-        <section className="pt-20 space-y-5">
-          <SectionHead
-            n="04"
-            kicker="By income bracket"
-            title="How proficiency shifts as wealth rises"
-            dek={`${unit[0].toUpperCase() + unit.slice(1)} in ${placeLabel}, split into five equal-sized income groups. Darker segments are higher-scoring.`}
-          />
-          <IncomeBracketChart data={scatterData} loading={scatterLoading} unitLabel={unit} />
         </section>
       )}
 

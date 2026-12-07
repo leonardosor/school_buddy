@@ -27,6 +27,8 @@ interface ScatterPlotProps {
   /** Called with the point's name when a dot is clicked (drill-through). */
   onPointClick?: (name: string) => void;
   height?: number;
+  /** Message shown when there are no points. */
+  emptyLabel?: string;
 }
 
 function CustomTooltip({ active, payload, xLabel, yLabel }: any) {
@@ -94,6 +96,7 @@ export default function ScatterPlot({
   loading,
   onPointClick,
   height = 280,
+  emptyLabel = 'No paired data at this level',
 }: ScatterPlotProps) {
   const trend = useMemo(() => computeTrendSegment(data), [data]);
 
@@ -104,7 +107,7 @@ export default function ScatterPlot({
   if (data.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-[var(--border-strong)] flex items-center justify-center text-[var(--muted)] text-sm" style={{ height }}>
-        No paired data at this level
+        {emptyLabel}
       </div>
     );
   }
