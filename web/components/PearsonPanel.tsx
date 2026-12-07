@@ -8,6 +8,8 @@ interface PearsonPanelProps {
   schoolCount?: number;
   noSelection?: boolean;
   loading?: boolean;
+  /** What n counts (default: schools). */
+  unit?: string;
   /** Compact variant for the small-multiple panels. */
   compact?: boolean;
 }
@@ -23,6 +25,7 @@ export default function PearsonPanel({
   noSelection,
   loading,
   compact,
+  unit = 'schools',
 }: PearsonPanelProps) {
   if (loading) {
     return <div className={compact ? 'h-28 skeleton' : 'h-40 skeleton'} />;
@@ -78,8 +81,8 @@ export default function PearsonPanel({
           </div>
 
           <div className="mt-2 text-xs text-[var(--muted)]">
-            {schoolCount != null && <>n = {schoolCount.toLocaleString()} schools</>}
-            {!hasR && <> · needs at least 3 schools</>}
+            {schoolCount != null && <>n = {schoolCount.toLocaleString()} {unit}</>}
+            {!hasR && <> · needs at least 3 {unit}</>}
           </div>
         </>
       )}

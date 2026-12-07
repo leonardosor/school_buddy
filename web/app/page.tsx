@@ -253,6 +253,22 @@ export default function Home() {
     (selectedState !== null && selectedCounty !== null && counties === undefined) ||
     (selectedState !== null && selectedCounty === null && states === undefined);
 
+  // Per-state factor aggregates for the national view (see /api/factors).
+  // undefined = loading, null = unavailable.
+  const [stateFactors, setStateFactors] = useState<
+    Map<string, Record<string, { avg: number | null; r: number | null; n: number }>> | null | undefined
+  >(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/factors')
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: { states: ({ state: string } & Record<string, { avg: number | null; r: number | null; n: number }>)[] }) => {
+        if (!cancelled) setStateFactors(new Map(j.states.map(s => [s.state, s])));
+      })
+      .catch(() => { if (!cancelled) setStateFactors(null); });
+    return () => { cancelled = true; };
+  }, []);
+
   // Fixed extra scatter/Pearson panels — same drill-down logic as the
   // income-vs-math chart above, generalized over EXTRA_METRICS.
   const buildMetricPanel = useCallback(
@@ -285,12 +301,18 @@ export default function Home() {
       } else if (selectedState) {
         scatter = toPoints((statedistricts ?? []) as unknown as Row[]);
       } else {
+        // Prefer state_stats fields; fall back to /api/factors aggregates
+        // (state_stats from older imports lacks the factor fields).
         scatter = ((states ?? []) as unknown as (Record<string, unknown> & { state: string; avg_math_pct_prof: number })[])
-          .filter(s => s[m.avgKey] != null && s.avg_math_pct_prof != null)
-          .map(s => ({ x: s[m.avgKey] as number, y: s.avg_math_pct_prof, name: s.state }));
+          .flatMap(s => {
+            const x = (s[m.avgKey] as number | null | undefined) ?? stateFactors?.get(s.state)?.[m.key]?.avg ?? null;
+            return x != null && s.avg_math_pct_prof != null
+              ? [{ x, y: s.avg_math_pct_prof, name: s.state }]
+              : [];
+          });
       }
 
-      let pearson: { r: number | null; count?: number; label: string } | null = null;
+      let pearson: { r: number | null; count?: number; label: string; unit?: string } | null = null;
       if (selectedState && selectedCounty) {
         const c = (counties ?? []).find(c => c.county_fips === selectedCounty) as unknown as Record<string, unknown> | undefined;
         pearson = {
@@ -305,6 +327,9 @@ export default function Home() {
           count: s?.[m.nKey] as number | undefined,
           label: ABBR_TO_NAME[selectedState] ?? selectedState,
         };
+      } else if (scatter.length > 0) {
+        // National: correlation across state averages
+        pearson = { r: pearsonR(scatter), count: scatter.length, label: 'Across states', unit: 'states' };
       }
 
       // Fallback: precomputed r missing (older Convex import) → compute from
@@ -316,11 +341,11 @@ export default function Home() {
       const loading =
         (selectedState !== null && selectedCounty !== null && schools === undefined) ||
         (selectedState !== null && selectedCounty === null && statedistricts === undefined) ||
-        (selectedState === null && states === undefined);
+        (selectedState === null && (states === undefined || stateFactors === undefined));
 
       return { scatter, pearson, loading };
     },
-    [selectedState, selectedCounty, schools, statedistricts, states, counties, countyNames]
+    [selectedState, selectedCounty, schools, statedistricts, states, counties, countyNames, stateFactors]
   );
 
   const extraMetricPanels = useMemo(
@@ -595,10 +620,11 @@ export default function Home() {
           </div>
           <div className="flex flex-col gap-5">
             <PearsonPanel
-              pearsonR={pearsonData?.r ?? null}
-              label={pearsonData?.label}
-              schoolCount={pearsonData?.count}
-              noSelection={pearsonData === null}
+              pearsonR={pearsonData ? pearsonData.r ?? null : nationalR}
+              label={pearsonData ? pearsonData.label : 'Across states'}
+              schoolCount={pearsonData ? pearsonData.count : states?.length}
+              unit={pearsonData ? 'schools' : 'states'}
+              noSelection={!pearsonData && !loaded}
               loading={pearsonLoading}
             />
             <div className="card p-4 pb-2 flex-1">
@@ -662,6 +688,7 @@ export default function Home() {
                   pearsonR={pearson?.r ?? null}
                   label={pearson?.label}
                   schoolCount={pearson?.count}
+                  unit={pearson?.unit}
                   noSelection={pearson === null}
                   loading={loading}
                 />
