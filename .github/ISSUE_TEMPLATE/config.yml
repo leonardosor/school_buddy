@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Roadmap
+    url: https://github.com/leonardosor/school_buddy/blob/main/ROADMAP.md
+    about: Ten scoped projects looking for contributors
+  - name: Report a security vulnerability
+    url: https://github.com/leonardosor/school_buddy/security/advisories/new
+    about: Please report security issues privately

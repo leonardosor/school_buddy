@@ -64,7 +64,7 @@ dbt_project/target/
 .streamlit/secrets.toml
 app/.streamlit/secrets.toml
 
-*.md
+# (markdown docs are tracked)
 
 # convex data exports
 scripts/**/convex_export/

@@ -1,0 +1,27 @@
+name: Data quality issue
+description: A number, school, county or state looks wrong or is missing
+labels: ["data"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks! Data checks are one of the most valuable contributions to this project.
+  - type: input
+    id: where
+    attributes:
+      label: Which record(s)?
+      placeholder: "e.g. Aberdeen Academy (NCES 261644008574), or Arizona state totals"
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What the app shows
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and your source
+      description: Link the source (dataset, year, table or API endpoint) you're comparing against.
+    validations:
+      required: true
