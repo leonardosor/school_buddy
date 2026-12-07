@@ -10,6 +10,7 @@ import {
   type StateFeatureProps,
   type StateData,
 } from '@/lib/usStates';
+import { ACCENT, MATH_BINS, MATH_STEP_EXPR, NO_DATA, SURFACE } from '@/lib/theme';
 
 const statesFillLayer: LayerProps = {
   id: 'states-fill',
@@ -18,15 +19,10 @@ const statesFillLayer: LayerProps = {
     'fill-color': [
       'step',
       ['coalesce', ['get', 'avg_math_pct_prof'], -1],
-      '#dde2ea',
-      0,  '#0d0887',
-      25, '#6a00a8',
-      35, '#b12a90',
-      45, '#e16462',
-      55, '#fca636',
-      65, '#f0f921',
+      NO_DATA,
+      ...MATH_STEP_EXPR,
     ] as any,
-    'fill-opacity': 0.75,
+    'fill-opacity': 0.9,
   },
 };
 
@@ -34,20 +30,12 @@ const statesBorderLayer: LayerProps = {
   id: 'states-border',
   type: 'line',
   paint: {
-    'line-color': '#ffffff',
+    'line-color': SURFACE,
     'line-width': 0.8,
   },
 };
 
-const LEGEND = [
-  { color: '#dde2ea', label: 'No data' },
-  { color: '#0d0887', label: '< 25%' },
-  { color: '#6a00a8', label: '25–35%' },
-  { color: '#b12a90', label: '35–45%' },
-  { color: '#e16462', label: '45–55%' },
-  { color: '#fca636', label: '55–65%' },
-  { color: '#f0f921', label: '≥ 65%' },
-];
+const LEGEND = [{ color: NO_DATA, label: 'No data' }, ...MATH_BINS];
 
 interface HoverInfo extends StateFeatureProps {
   x: number;
@@ -104,7 +92,7 @@ export default function ChoroplethMap({ stateStats, onStateSelect }: ChoroplethM
 
   if (!geojson) {
     return (
-      <div className="lg:col-span-2 h-96 rounded-lg bg-[var(--surface)] animate-pulse flex items-center justify-center text-[var(--muted)] text-sm">
+      <div className="w-full h-full skeleton flex items-center justify-center text-[var(--muted)] text-sm">
         Loading map…
       </div>
     );
@@ -119,7 +107,7 @@ export default function ChoroplethMap({ stateStats, onStateSelect }: ChoroplethM
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
         onClick={onClick}
-        style={{ width: '100%', height: '100%' }}
+        style={{ width: '100%', height: '100%', borderRadius: 14 }}
         attributionControl={false}
       >
         <Source id="states" type="geojson" data={geojson}>
@@ -131,7 +119,7 @@ export default function ChoroplethMap({ stateStats, onStateSelect }: ChoroplethM
       {/* Tooltip */}
       {hoverInfo && (
         <div
-          className="pointer-events-none absolute z-10 bg-[var(--surface)] border border-[var(--border)] rounded px-3 py-2 text-sm space-y-0.5"
+          className="pointer-events-none absolute z-10 card px-3 py-2 text-sm space-y-0.5 tabular"
           style={{ left: hoverInfo.x + 10, top: hoverInfo.y + 10 }}
         >
           <div className="font-semibold">{hoverInfo.name}</div>
@@ -148,14 +136,18 @@ export default function ChoroplethMap({ stateStats, onStateSelect }: ChoroplethM
       )}
 
       {/* Legend */}
-      <div className="absolute bottom-4 left-4 z-10 bg-[var(--surface)] border border-[var(--border)] rounded px-3 py-2 space-y-1">
-        <div className="text-xs font-semibold text-[var(--text)] mb-1">Gr. 8 Math Proficiency</div>
-        {LEGEND.map(({ color, label }) => (
-          <div key={label} className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <span className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: color }} />
-            {label}
-          </div>
-        ))}
+      <div className="absolute bottom-3 left-3 z-10 rounded-xl bg-[var(--surface)]/95 backdrop-blur border border-[var(--border)] px-3 py-2 shadow-sm">
+        <div className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[var(--muted)] mb-1.5">
+          Gr. 8 math % proficient
+        </div>
+        <div className="flex items-end gap-0.5">
+          {LEGEND.map(({ color, label }, i) => (
+            <div key={label} className={i === 0 ? 'mr-2 flex flex-col items-center' : 'flex flex-col items-center'}>
+              <span className="block h-2.5 w-9 rounded-[3px]" style={{ backgroundColor: color }} />
+              <span className="mt-1 text-[0.62rem] text-[var(--muted)] tabular whitespace-nowrap">{label}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

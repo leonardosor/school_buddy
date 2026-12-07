@@ -11,6 +11,7 @@ import {
   CartesianGrid,
   ReferenceLine,
 } from 'recharts';
+import { ACCENT, SERIES, SURFACE } from '@/lib/theme';
 
 interface DataPoint {
   x: number;
@@ -25,6 +26,7 @@ interface ScatterPlotProps {
   loading?: boolean;
   /** Called with the point's name when a dot is clicked (drill-through). */
   onPointClick?: (name: string) => void;
+  height?: number;
 }
 
 function CustomTooltip({ active, payload, xLabel, yLabel }: any) {
@@ -32,10 +34,10 @@ function CustomTooltip({ active, payload, xLabel, yLabel }: any) {
   const d = payload[0]?.payload as DataPoint;
   if (!d) return null;
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded px-2.5 py-1.5 text-sm space-y-0.5 max-w-[220px]">
+    <div className="card px-3 py-2 text-sm space-y-0.5 max-w-[240px]">
       <div className="font-semibold truncate">{d.name}</div>
-      <div className="text-[var(--muted)]">{xLabel ?? 'Income %'}: {d.x.toFixed(1)}</div>
-      <div className="text-[var(--muted)]">{yLabel ?? 'Math %'}: {d.y.toFixed(1)}</div>
+      <div className="text-[var(--muted)] tabular">{xLabel ?? 'Income %'}: <span className="text-[var(--text)]">{d.x.toFixed(1)}</span></div>
+      <div className="text-[var(--muted)] tabular">{yLabel ?? 'Math %'}: <span className="text-[var(--text)]">{d.y.toFixed(1)}</span></div>
     </div>
   );
 }
@@ -91,38 +93,41 @@ export default function ScatterPlot({
   yLabel,
   loading,
   onPointClick,
+  height = 280,
 }: ScatterPlotProps) {
   const trend = useMemo(() => computeTrendSegment(data), [data]);
 
   if (loading) {
-    return <div className="h-72 rounded-lg bg-[var(--surface)] animate-pulse" />;
+    return <div className="skeleton" style={{ height }} />;
   }
 
   if (data.length === 0) {
     return (
-      <div className="h-72 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--muted)] text-sm">
-        No data
+      <div className="rounded-xl border border-dashed border-[var(--border-strong)] flex items-center justify-center text-[var(--muted)] text-sm" style={{ height }}>
+        No paired data at this level
       </div>
     );
   }
 
   return (
     <div style={{ cursor: onPointClick ? 'pointer' : 'crosshair' }}>
-      <ResponsiveContainer width="100%" height={280}>
-        <ScatterChart margin={{ top: 10, right: 10, bottom: 32, left: 32 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
+      <ResponsiveContainer width="100%" height={height}>
+        <ScatterChart margin={{ top: 8, right: 8, bottom: 28, left: 16 }}>
+          <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis
             dataKey="x"
             name={xLabel ?? 'Income %'}
             type="number"
             domain={['auto', 'auto']}
-            tick={{ fill: 'var(--muted)', fontSize: 13 }}
+            tick={{ fill: 'var(--muted)', fontSize: 12 }}
+            axisLine={{ stroke: 'var(--border-strong)' }}
+            tickLine={false}
             label={{
               value: xLabel ?? 'Income %',
               position: 'insideBottom',
               offset: -14,
               fill: 'var(--muted)',
-              fontSize: 13,
+              fontSize: 12,
             }}
           />
           <YAxis
@@ -130,21 +135,23 @@ export default function ScatterPlot({
             name={yLabel ?? 'Math %'}
             type="number"
             domain={['auto', 'auto']}
-            tick={{ fill: 'var(--muted)', fontSize: 13 }}
+            tick={{ fill: 'var(--muted)', fontSize: 12 }}
+            axisLine={{ stroke: 'var(--border-strong)' }}
+            tickLine={false}
             label={{
               value: yLabel ?? 'Math %',
               angle: -90,
               position: 'insideLeft',
               offset: 4,
               fill: 'var(--muted)',
-              fontSize: 13,
+              fontSize: 12,
             }}
           />
           <Tooltip cursor={false} content={<CustomTooltip xLabel={xLabel} yLabel={yLabel} />} />
           {trend && (
             <ReferenceLine
               segment={trend}
-              stroke="var(--accent)"
+              stroke={ACCENT}
               strokeWidth={2}
               strokeDasharray="6 4"
               ifOverflow="hidden"
@@ -152,9 +159,11 @@ export default function ScatterPlot({
           )}
           <Scatter
             data={data}
-            fill="#6a00a8"
-            opacity={0.6}
-            r={5}
+            fill={SERIES}
+            fillOpacity={0.55}
+            stroke={SURFACE}
+            strokeWidth={1}
+            r={4.5}
             onClick={(pt: any) => {
               const name = pt?.payload?.name ?? pt?.name;
               if (name && onPointClick) onPointClick(name);

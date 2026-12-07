@@ -9,29 +9,30 @@ import PearsonPanel from "@/components/PearsonPanel";
 import InsightsPanel, { type InsightsContext } from "@/components/InsightsPanel";
 import { loadCountyNames } from "@/lib/usCounties";
 import { ABBR_TO_NAME } from "@/lib/usStates";
+import { rStrength } from "@/lib/theme";
 
 const ChoroplethMap = dynamic(() => import("@/components/ChoroplethMap"), {
   ssr: false,
   loading: () => (
-    <div className="lg:col-span-2 h-96 rounded-lg bg-[var(--surface)] animate-pulse" />
+    <div className="w-full h-full skeleton" />
   ),
 });
 
 const CountyMap = dynamic(() => import("@/components/CountyMap"), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-full rounded-lg bg-[var(--surface)] animate-pulse" />
+    <div className="w-full h-full skeleton" />
   ),
 });
 
 const ScatterPlot = dynamic(() => import("@/components/ScatterPlot"), {
   ssr: false,
-  loading: () => <div className="h-72 rounded-lg bg-[var(--surface)] animate-pulse" />,
+  loading: () => <div className="h-64 skeleton" />,
 });
 
 const IncomeBracketChart = dynamic(() => import("@/components/IncomeBracketChart"), {
   ssr: false,
-  loading: () => <div className="h-80 rounded-lg bg-[var(--surface)] animate-pulse" />,
+  loading: () => <div className="h-80 skeleton" />,
 });
 
 /* ── Stats helpers (for the AI insights context) ── */
@@ -139,7 +140,7 @@ function SortTh({ label, sortKey, sort, onSort, align = "left" }: SortThProps) {
     <th
       onClick={() => onSort(sortKey)}
       className={clsx(
-        "px-4 py-2.5 cursor-pointer select-none hover:text-[var(--text)] transition-colors",
+        "px-5 py-3 font-semibold cursor-pointer select-none whitespace-nowrap hover:text-[var(--text)] transition-colors",
         align === "right" ? "text-right" : "text-left",
         active && "text-[var(--text)]"
       )}
@@ -147,7 +148,7 @@ function SortTh({ label, sortKey, sort, onSort, align = "left" }: SortThProps) {
     >
       {label}
       <span className="inline-block w-4 text-[var(--accent)]">
-        {active ? (sort.dir === "desc" ? " ▼" : " ▲") : ""}
+        {active ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}
       </span>
     </th>
   );
@@ -441,112 +442,188 @@ export default function Home() {
   const loaded = states !== undefined;
   const count = states?.length ?? 0;
   const totalSchools = states?.reduce((sum, s) => sum + s.school_count, 0) ?? 0;
+  const ready = loaded && count > 0;
+
+  // Headline numbers for the hero
+  const nationalMath = useMemo(() => {
+    if (!states?.length) return null;
+    const w = states.reduce((a, s) => a + s.school_count, 0);
+    return w ? states.reduce((a, s) => a + s.avg_math_pct_prof * s.school_count, 0) / w : null;
+  }, [states]);
+  const nationalR = useMemo(
+    () =>
+      pearsonR(
+        (states ?? []).map(s => ({ x: s.avg_pct_high_income, y: s.avg_math_pct_prof }))
+      ),
+    [states]
+  );
+
+  const stateName = selectedState ? ABBR_TO_NAME[selectedState] ?? selectedState : null;
+  const countyName = selectedCounty ? countyNames.get(selectedCounty) ?? selectedCounty : null;
+  const placeLabel = countyName ?? stateName ?? 'the United States';
+  const unit = selectedState && selectedCounty ? 'schools' : selectedState ? 'schools' : 'states';
+
+  const goNational = () => { setSelectedState(null); setSelectedCounty(null); };
 
   return (
-    <div className="p-6 space-y-8">
+    <div className="mx-auto max-w-7xl px-5 sm:px-8">
       {/* ── Hero ── */}
-      <section className="max-w-3xl space-y-2">
-        <h1 className="text-4xl font-bold">
-          What's the relationship between high math scores and affluence?
-        </h1>
-        <p className="text-[var(--muted)] text-lg leading-relaxed">
-          This interactive map attemps to draw some insights about the relationship between household wealth and
-          grade-8 math proficiency across {loaded ? `${totalSchools.toLocaleString()} US schools` : "US schools"}
-          {" "}in {loaded ? count : '…'} states. Select a state to explore counties; select a county
-          to see individual schools. This is an experimental project and you are encouraged to use it with discretion as directional
-          only.
-        </p>
+      <section className="pt-14 sm:pt-20 pb-10 grid gap-10 lg:grid-cols-[1.4fr_1fr] lg:items-end rise">
+        <div>
+          <div className="eyebrow">An interactive data story</div>
+          <h1 className="mt-3 font-display text-[2.6rem] sm:text-6xl leading-[1.02] font-semibold tracking-tight text-balance">
+            Does a wealthier ZIP code mean <em className="text-[var(--accent)] not-italic">better math</em> scores?
+          </h1>
+          <p className="mt-5 max-w-2xl text-lg text-[var(--muted)] leading-relaxed text-pretty">
+            We paired grade-8 math proficiency for{' '}
+            {loaded ? `${totalSchools.toLocaleString()} US schools` : 'US schools'} with the share
+            of high-income households around each one. Start with the map, then drill into a state
+            and a county. Treat what you find as directional: correlation, not cause.
+          </p>
+        </div>
+        <dl className="grid grid-cols-2 gap-3">
+          <StatTile label="Schools" value={loaded ? totalSchools.toLocaleString() : null} />
+          <StatTile label="States" value={loaded ? String(count) : null} />
+          <StatTile
+            label="Avg. math proficient"
+            value={nationalMath != null ? `${nationalMath.toFixed(0)}%` : null}
+          />
+          <StatTile
+            label="r across states"
+            value={nationalR != null ? nationalR.toFixed(2) : null}
+            accent
+          />
+        </dl>
       </section>
 
-      {/* ── Data status pill ── */}
-      <div
-        className={clsx(
-          "inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm border",
-          loaded && count > 0
-            ? "border-green-300 bg-green-50 text-green-700"
-            : "border-yellow-300 bg-yellow-50 text-yellow-700"
-        )}
-      >
-        <span
-          className={clsx(
-            "w-2 h-2 rounded-full",
-            loaded && count > 0 ? "bg-green-500" : "bg-yellow-500"
-          )}
-        />
-        {!loaded
-          ? "Connecting to Convex…"
-          : count === 0
-          ? "No data — run npx convex import"
-          : `Live · ${count} states loaded`}
-      </div>
-
-      {/* ── Map + side panels ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {loaded && count > 0 ? (
-          <div className="lg:col-span-2 h-96">
-            {selectedState ? (
-              // Patch 7: show pulse while Convex query is in-flight (counties===undefined)
-              counties === undefined ? (
-                <div className="w-full h-full rounded-lg bg-[var(--surface)] animate-pulse" />
-              ) : (
-                <CountyMap
-                  stateAbbr={selectedState}
-                  countyStats={countyStatsMemo}
-                  onBack={() => { setSelectedState(null); setSelectedCounty(null); }}
-                  onCountySelect={setSelectedCounty}
-                  selectedCounty={selectedCounty}
-                  schools={selectedCounty ? schools ?? [] : []}
-                  onSchoolSelect={setHighlightSchool}
-                />
-              )
-            ) : (
-              <ChoroplethMap stateStats={states!} onStateSelect={setSelectedState} />
+      {/* ── Sticky explorer bar: breadcrumb + data status ── */}
+      <div className="sticky top-14 z-20 -mx-5 sm:-mx-8 px-5 sm:px-8 py-3 bg-[var(--bg)]/90 backdrop-blur-md border-y border-[var(--border)]">
+        <div className="flex items-center justify-between gap-4">
+          <nav aria-label="Drill-down" className="flex items-center gap-1.5 text-sm min-w-0">
+            <Crumb active={!selectedState} onClick={goNational}>United States</Crumb>
+            {stateName && (
+              <>
+                <span className="text-[var(--border-strong)]">/</span>
+                <Crumb active={!selectedCounty} onClick={() => setSelectedCounty(null)}>
+                  {stateName}
+                </Crumb>
+              </>
             )}
-          </div>
-        ) : (
-          <div className="lg:col-span-2 h-96 rounded-lg border border-dashed border-[var(--border)] flex items-center justify-center text-[var(--muted)] text-sm">
-            {!loaded ? 'Connecting to Convex…' : 'No data — run npx convex import'}
-          </div>
-        )}
-        <div className="space-y-4">
-          <PearsonPanel
-            pearsonR={pearsonData?.r ?? null}
-            label={pearsonData?.label}
-            schoolCount={pearsonData?.count}
-            noSelection={pearsonData === null}
-            loading={pearsonLoading}
-          />
-          <ScatterPlot
-            data={scatterData}
-            loading={scatterLoading}
-            xLabel={selectedState ? 'Income %' : 'Avg Income %'}
-            yLabel={selectedState ? 'Math %' : 'Avg Math %'}
-            onPointClick={handleScatterClick}
-          />
-          {!selectedState && (
-            <p className="text-sm text-[var(--muted)]">
-              Tip: click a dot to drill into that state.
-            </p>
-          )}
-          {selectedState && selectedCounty && (
-            <p className="text-sm text-[var(--muted)]">
-              Tip: click a dot to find that school in the table.
-            </p>
-          )}
+            {countyName && (
+              <>
+                <span className="text-[var(--border-strong)]">/</span>
+                <Crumb active>{countyName}</Crumb>
+              </>
+            )}
+            {!selectedState && ready && (
+              <span className="hidden md:inline ml-3 text-[var(--muted)]">Click a state to begin</span>
+            )}
+          </nav>
+          <span className="shrink-0 inline-flex items-center gap-2 text-xs text-[var(--muted)]">
+            <span
+              className={clsx(
+                'w-2 h-2 rounded-full',
+                ready ? 'bg-emerald-500' : 'bg-amber-400 animate-pulse'
+              )}
+            />
+            {!loaded ? 'Connecting…' : count === 0 ? 'No data loaded' : 'Live data'}
+          </span>
         </div>
       </div>
 
-      {/* ── Additional correlations vs math proficiency ── */}
-      {loaded && count > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">Other Factors vs. Math Proficiency</h2>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {/* ── 01 Map + headline correlation ── */}
+      <section className="pt-10 space-y-5">
+        <SectionHead
+          n="01"
+          kicker="Income & math"
+          title={`Math proficiency across ${placeLabel}`}
+          dek={
+            selectedCounty
+              ? 'Each dot is a school, shaded by its math score. Click one to find it in the table.'
+              : selectedState
+              ? 'Darker counties score higher. Click a county to see its schools.'
+              : 'Darker states score higher. Click any state to drill in.'
+          }
+        />
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-5">
+          <div className="card p-1.5 h-[440px] sm:h-[540px]">
+            {ready ? (
+              selectedState ? (
+                counties === undefined ? (
+                  <div className="w-full h-full skeleton" />
+                ) : (
+                  <CountyMap
+                    stateAbbr={selectedState}
+                    countyStats={countyStatsMemo}
+                    onBack={goNational}
+                    onCountySelect={setSelectedCounty}
+                    selectedCounty={selectedCounty}
+                    schools={selectedCounty ? schools ?? [] : []}
+                    onSchoolSelect={setHighlightSchool}
+                  />
+                )
+              ) : (
+                <ChoroplethMap stateStats={states!} onStateSelect={setSelectedState} />
+              )
+            ) : (
+              <div className="w-full h-full rounded-[12px] border border-dashed border-[var(--border-strong)] flex items-center justify-center text-[var(--muted)] text-sm">
+                {!loaded ? 'Connecting to Convex…' : 'No data — run npx convex import'}
+              </div>
+            )}
+          </div>
+          <div className="flex flex-col gap-5">
+            <PearsonPanel
+              pearsonR={pearsonData?.r ?? null}
+              label={pearsonData?.label}
+              schoolCount={pearsonData?.count}
+              noSelection={pearsonData === null}
+              loading={pearsonLoading}
+            />
+            <div className="card p-4 pb-2 flex-1">
+              <div className="flex items-baseline justify-between px-1">
+                <span className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                  Income vs. math
+                </span>
+                <span className="text-xs text-[var(--muted)]">
+                  {scatterData.length.toLocaleString()} {unit}
+                </span>
+              </div>
+              <ScatterPlot
+                data={scatterData}
+                loading={scatterLoading}
+                height={250}
+                xLabel={selectedState ? 'High-income households %' : 'Avg high-income %'}
+                yLabel={selectedState ? 'Math %' : 'Avg math %'}
+                onPointClick={handleScatterClick}
+              />
+              <p className="px-1 pb-2 text-xs text-[var(--muted)]">
+                <span className="inline-block w-4 border-t-2 border-dashed border-[var(--accent)] align-middle mr-1.5" />
+                Trend line
+                {!selectedState && ' · click a dot to open that state'}
+                {selectedState && selectedCounty && ' · click a dot to find the school'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ── 02 Other factors ── */}
+      {ready && (
+        <section className="pt-20 space-y-5">
+          <SectionHead
+            n="02"
+            kicker="Beyond income"
+            title="Three other things that might matter"
+            dek="Same drill-down, different suspects. Each panel compares one factor with math proficiency."
+          />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
             {extraMetricPanels.map(({ metric, scatter, pearson, loading }) => (
-              <div key={metric.key} className="space-y-3">
-                <h3 className="text-sm font-medium text-[var(--muted)]">
-                  {metric.label} vs. Math %
+              <div key={metric.key} className="card p-4 space-y-3">
+                <h3 className="font-display text-lg font-semibold tracking-tight px-1">
+                  {metric.label}
                 </h3>
                 <PearsonPanel
+                  compact
                   pearsonR={pearson?.r ?? null}
                   label={pearson?.label}
                   schoolCount={pearson?.count}
@@ -556,8 +633,9 @@ export default function Home() {
                 <ScatterPlot
                   data={scatter}
                   loading={loading}
+                  height={220}
                   xLabel={selectedState ? metric.xLabel : `Avg ${metric.xLabel}`}
-                  yLabel={selectedState ? 'Math %' : 'Avg Math %'}
+                  yLabel={selectedState ? 'Math %' : 'Avg math %'}
                   onPointClick={handleScatterClick}
                 />
               </div>
@@ -566,202 +644,236 @@ export default function Home() {
         </section>
       )}
 
-      {/* ── AI narrative summary + open-ended Q&A over on-screen data ── */}
-      {loaded && count > 0 && (
-        <InsightsPanel context={insightsContext} ready={insightsReady} />
-      )}
-
-      {/* ── Proficiency vs income brackets (100% stacked, quintile PDF-based) ── */}
-      {loaded && count > 0 && (
-        <section className="space-y-3">
-          <h2 className="text-xl font-semibold">
-            Proficiency by Income Bracket
-            <span className="text-lg font-normal text-[var(--muted)]">
-              {' '}— {selectedState && selectedCounty
-                ? `schools in ${countyNames.get(selectedCounty) ?? selectedCounty}`
-                : selectedState
-                ? `districts in ${ABBR_TO_NAME[selectedState] ?? selectedState}`
-                : 'state averages, US'}
-              {' '}· brackets are income quintiles
-            </span>
-          </h2>
-          <IncomeBracketChart
-            data={scatterData}
-            loading={scatterLoading}
-            unitLabel={
-              selectedState && selectedCounty
-                ? 'schools'
-                : selectedState
-                ? 'districts'
-                : 'states'
-            }
+      {/* ── 03 AI narrative + Q&A ── */}
+      {ready && (
+        <section className="pt-20 space-y-5">
+          <SectionHead
+            n="03"
+            kicker="Ask the data"
+            title="What stands out here?"
+            dek="A short summary of whatever is on screen, plus room for your own questions."
           />
+          <InsightsPanel context={insightsContext} ready={insightsReady} />
         </section>
       )}
 
-      {/* ── Dynamic table: schools → counties → states based on selection ── */}
-      {loaded && count > 0 && (
-        <section className="space-y-3">
-          {selectedState && selectedCounty ? (
-            /* ── Level 3: School details for selected county ── */
-            <>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setSelectedCounty(null)}
-                  className="text-base text-[var(--accent)] hover:underline"
-                >
-                  ← {ABBR_TO_NAME[selectedState] ?? selectedState}
-                </button>
-                <h2 className="text-xl font-semibold">
-                  {countyNames.get(selectedCounty) ?? selectedCounty}
-                  <span className="text-lg font-normal text-[var(--muted)]">
-                    {' '}— Schools · Gr. 8 Math Proficiency
-                  </span>
-                </h2>
-              </div>
-              <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
-                <table className="w-full text-base">
-                  <thead>
-                    <tr className="bg-[var(--surface)] text-[var(--muted)]">
-                      <SortTh label="School" sortKey="name" sort={sort} onSort={handleSort} />
-                      <SortTh label="Enrollment" sortKey="enrollment" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="Math Prof. %" sortKey="math" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="High Income %" sortKey="income" sort={sort} onSort={handleSort} align="right" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {schools === undefined ? (
+      {/* ── 04 Income brackets ── */}
+      {ready && (
+        <section className="pt-20 space-y-5">
+          <SectionHead
+            n="04"
+            kicker="By income bracket"
+            title="How proficiency shifts as wealth rises"
+            dek={`${unit[0].toUpperCase() + unit.slice(1)} in ${placeLabel}, split into five equal-sized income groups. Darker segments are higher-scoring.`}
+          />
+          <IncomeBracketChart data={scatterData} loading={scatterLoading} unitLabel={unit} />
+        </section>
+      )}
+
+      {/* ── 05 Table ── */}
+      {ready && (
+        <section className="pt-20 space-y-5">
+          <SectionHead
+            n="05"
+            kicker="The numbers"
+            title={
+              selectedCounty
+                ? `Schools in ${countyName}`
+                : selectedState
+                ? `Counties in ${stateName}`
+                : 'Every state'
+            }
+            dek={
+              selectedCounty
+                ? 'Sort any column.'
+                : 'Sort any column, or click a row to drill in.'
+            }
+          />
+          <div className="card overflow-hidden">
+            <div className="overflow-x-auto max-h-[640px] overflow-y-auto">
+              <table className="w-full text-[0.95rem] tabular">
+                <thead className="sticky top-0 z-[1] bg-[var(--surface)] shadow-[0_1px_0_var(--border)]">
+                  <tr className="text-[0.72rem] uppercase tracking-[0.08em] text-[var(--muted)]">
+                    {selectedState && selectedCounty ? (
+                      <>
+                        <SortTh label="School" sortKey="name" sort={sort} onSort={handleSort} />
+                        <SortTh label="Enrollment" sortKey="enrollment" sort={sort} onSort={handleSort} align="right" />
+                        <SortTh label="Math proficient" sortKey="math" sort={sort} onSort={handleSort} />
+                        <SortTh label="High-income HH" sortKey="income" sort={sort} onSort={handleSort} />
+                      </>
+                    ) : (
+                      <>
+                        <SortTh label={selectedState ? 'County' : 'State'} sortKey="name" sort={sort} onSort={handleSort} />
+                        <SortTh label="Schools" sortKey="schools" sort={sort} onSort={handleSort} align="right" />
+                        <SortTh label="Math proficient" sortKey="math" sort={sort} onSort={handleSort} />
+                        <SortTh label="High-income HH" sortKey="income" sort={sort} onSort={handleSort} />
+                        <SortTh label="r" sortKey="pearson" sort={sort} onSort={handleSort} align="right" />
+                      </>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {selectedState && selectedCounty ? (
+                    schools === undefined ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-4 text-center text-[var(--muted)]">
-                          Loading…
-                        </td>
+                        <td colSpan={4} className="px-5 py-6 text-center text-[var(--muted)]">Loading…</td>
                       </tr>
-                    ) : sortedSchools.map((s) => {
+                    ) : (
+                      sortedSchools.map(s => {
                         const isHighlighted = highlightSchool === s.school_name;
                         return (
                           <tr
                             key={s._id}
                             ref={isHighlighted ? highlightRowRef : undefined}
                             className={clsx(
-                              "border-t border-[var(--border)] hover:bg-[var(--row-hover)] transition-colors duration-500",
-                              isHighlighted && "bg-[var(--accent)]/25"
+                              'border-t border-[var(--border)] hover:bg-[var(--row-hover)] transition-colors duration-500',
+                              isHighlighted && 'bg-[var(--accent-soft)]'
                             )}
                           >
-                            <td className="px-4 py-2.5">{s.school_name}</td>
-                            <td className="px-4 py-2.5 text-right">
+                            <td className="px-5 py-3 font-medium">{s.school_name}</td>
+                            <td className="px-5 py-3 text-right text-[var(--muted)]">
                               {s.enrollment != null ? s.enrollment.toLocaleString() : '—'}
                             </td>
-                            <td className="px-4 py-2.5 text-right">
-                              {s.math_pct_prof != null ? `${s.math_pct_prof.toFixed(1)}%` : '—'}
-                            </td>
-                            <td className="px-4 py-2.5 text-right">
-                              {s.pct_high_income != null ? `${s.pct_high_income.toFixed(1)}%` : '—'}
-                            </td>
+                            <BarCell value={s.math_pct_prof} />
+                            <BarCell value={s.pct_high_income} muted />
                           </tr>
                         );
-                      })}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : selectedState ? (
-            /* ── Level 2: Counties for selected state ── */
-            <>
-              <h2 className="text-xl font-semibold">
-                Counties in {ABBR_TO_NAME[selectedState] ?? selectedState}
-                <span className="text-lg font-normal text-[var(--muted)]">
-                  {' '}— Gr. 8 Math Proficiency · click a county for schools
-                </span>
-              </h2>
-              <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
-                <table className="w-full text-base">
-                  <thead>
-                    <tr className="bg-[var(--surface)] text-[var(--muted)]">
-                      <SortTh label="County" sortKey="name" sort={sort} onSort={handleSort} />
-                      <SortTh label="Schools" sortKey="schools" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="Math Prof. %" sortKey="math" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="High Income %" sortKey="income" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="Pearson r" sortKey="pearson" sort={sort} onSort={handleSort} align="right" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedCounties.map((c) => (
+                      })
+                    )
+                  ) : selectedState ? (
+                    sortedCounties.map(c => (
                       <tr
                         key={c.county_fips}
                         onClick={() => setSelectedCounty(c.county_fips)}
-                        className="border-t border-[var(--border)] hover:bg-[var(--row-hover)] transition-colors cursor-pointer"
+                        className="group border-t border-[var(--border)] hover:bg-[var(--row-hover)] transition-colors cursor-pointer"
                       >
-                        <td className="px-4 py-2.5">
+                        <td className="px-5 py-3 font-medium group-hover:text-[var(--accent)]">
                           {countyNames.get(c.county_fips) ?? c.county_fips}
                         </td>
-                        <td className="px-4 py-2.5 text-right">{c.school_count.toLocaleString()}</td>
-                        <td className="px-4 py-2.5 text-right">{c.avg_math_pct_prof != null ? `${c.avg_math_pct_prof.toFixed(1)}%` : '—'}</td>
-                        <td className="px-4 py-2.5 text-right">{c.avg_pct_high_income != null ? `${c.avg_pct_high_income.toFixed(1)}%` : '—'}</td>
-                        <td
-                          className={clsx(
-                            "px-4 py-2.5 text-right font-mono",
-                            c.pearson_r != null && c.pearson_r > 0.3
-                              ? "text-green-600"
-                              : "text-[var(--muted)]"
-                          )}
-                        >
-                          {c.pearson_r != null ? c.pearson_r.toFixed(3) : "—"}
-                        </td>
+                        <td className="px-5 py-3 text-right text-[var(--muted)]">{c.school_count.toLocaleString()}</td>
+                        <BarCell value={c.avg_math_pct_prof} />
+                        <BarCell value={c.avg_pct_high_income} muted />
+                        <RCell r={c.pearson_r} />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          ) : (
-            /* ── Level 1: All states ── */
-            <>
-              <h2 className="text-xl font-semibold">State Summaries
-                <span className="text-lg font-normal text-[var(--muted)]">
-                  {' '}— click a state to drill down
-                </span>
-              </h2>
-              <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
-                <table className="w-full text-base">
-                  <thead>
-                    <tr className="bg-[var(--surface)] text-[var(--muted)]">
-                      <SortTh label="State" sortKey="name" sort={sort} onSort={handleSort} />
-                      <SortTh label="Schools" sortKey="schools" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="Math Prof. %" sortKey="math" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="High Income %" sortKey="income" sort={sort} onSort={handleSort} align="right" />
-                      <SortTh label="Pearson r" sortKey="pearson" sort={sort} onSort={handleSort} align="right" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedStates.map((s) => (
+                    ))
+                  ) : (
+                    sortedStates.map(s => (
                       <tr
                         key={s.state}
                         onClick={() => setSelectedState(s.state)}
-                        className="border-t border-[var(--border)] hover:bg-[var(--row-hover)] transition-colors cursor-pointer"
+                        className="group border-t border-[var(--border)] hover:bg-[var(--row-hover)] transition-colors cursor-pointer"
                       >
-                        <td className="px-4 py-2.5 font-semibold">{ABBR_TO_NAME[s.state] ?? s.state}</td>
-                        <td className="px-4 py-2.5 text-right">{s.school_count.toLocaleString()}</td>
-                        <td className="px-4 py-2.5 text-right">{s.avg_math_pct_prof != null ? `${s.avg_math_pct_prof.toFixed(1)}%` : '—'}</td>
-                        <td className="px-4 py-2.5 text-right">{s.avg_pct_high_income != null ? `${s.avg_pct_high_income.toFixed(1)}%` : '—'}</td>
-                        <td
-                          className={clsx(
-                            "px-4 py-2.5 text-right font-mono",
-                            s.pearson_r != null && s.pearson_r > 0.3
-                              ? "text-green-600"
-                              : "text-[var(--muted)]"
-                          )}
-                        >
-                          {s.pearson_r != null ? s.pearson_r.toFixed(3) : "—"}
+                        <td className="px-5 py-3 font-medium group-hover:text-[var(--accent)]">
+                          {ABBR_TO_NAME[s.state] ?? s.state}
                         </td>
+                        <td className="px-5 py-3 text-right text-[var(--muted)]">{s.school_count.toLocaleString()}</td>
+                        <BarCell value={s.avg_math_pct_prof} />
+                        <BarCell value={s.avg_pct_high_income} muted />
+                        <RCell r={s.pearson_r} />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
       )}
     </div>
+  );
+}
+
+/* ── Presentational helpers ── */
+
+function StatTile({ label, value, accent }: { label: string; value: string | null; accent?: boolean }) {
+  return (
+    <div className="card px-4 py-3.5">
+      <dt className="text-[0.68rem] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">{label}</dt>
+      <dd
+        className={clsx(
+          'mt-1 font-display text-3xl font-semibold tracking-tight tabular',
+          accent && 'text-[var(--accent)]'
+        )}
+      >
+        {value ?? <span className="inline-block h-7 w-16 align-middle skeleton" />}
+      </dd>
+    </div>
+  );
+}
+
+function SectionHead({ n, kicker, title, dek }: { n: string; kicker: string; title: string; dek?: string }) {
+  return (
+    <header className="grid gap-1 sm:grid-cols-[3.5rem_1fr] items-baseline">
+      <span className="hidden sm:block font-display text-2xl text-[var(--border-strong)] tabular">{n}</span>
+      <div>
+        <div className="eyebrow">{kicker}</div>
+        <h2 className="mt-1 font-display text-3xl font-semibold tracking-tight text-balance">{title}</h2>
+        {dek && <p className="mt-1.5 text-[var(--muted)] max-w-2xl">{dek}</p>}
+      </div>
+    </header>
+  );
+}
+
+function Crumb({
+  children,
+  active,
+  onClick,
+}: {
+  children: React.ReactNode;
+  active?: boolean;
+  onClick?: () => void;
+}) {
+  if (active || !onClick) {
+    return (
+      <span className="truncate rounded-full bg-[var(--text)] text-[var(--bg)] px-3 py-1 font-medium">
+        {children}
+      </span>
+    );
+  }
+  return (
+    <button
+      onClick={onClick}
+      className="truncate rounded-full px-3 py-1 text-[var(--muted)] hover:text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Percentage value with an inline bar (0–100 scale). */
+function BarCell({ value, muted }: { value: number | null | undefined; muted?: boolean }) {
+  return (
+    <td className="px-5 py-3 min-w-[170px]">
+      {value == null ? (
+        <span className="text-[var(--muted)]">—</span>
+      ) : (
+        <div className="flex items-center gap-3">
+          <span className="w-12 text-right">{value.toFixed(1)}%</span>
+          <span className="relative h-1.5 flex-1 rounded-full bg-[var(--surface-2)] overflow-hidden">
+            <span
+              className="absolute inset-y-0 left-0 rounded-full"
+              style={{
+                width: `${Math.max(0, Math.min(100, value))}%`,
+                backgroundColor: muted ? 'var(--border-strong)' : 'var(--data)',
+              }}
+            />
+          </span>
+        </div>
+      )}
+    </td>
+  );
+}
+
+function RCell({ r }: { r: number | null | undefined }) {
+  return (
+    <td
+      className={clsx(
+        'px-5 py-3 text-right font-mono text-sm',
+        r != null && Math.abs(r) >= 0.3 ? 'text-[var(--text)] font-semibold' : 'text-[var(--muted)]'
+      )}
+      title={rStrength(r)}
+    >
+      {r != null ? r.toFixed(2) : '—'}
+    </td>
   );
 }

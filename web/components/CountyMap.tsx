@@ -11,35 +11,20 @@ import {
   type CountyFeatureProps,
   type CountyData,
 } from '@/lib/usCounties';
+import { ACCENT, MATH_BINS, MATH_STEP_EXPR, NO_DATA, SURFACE } from '@/lib/theme';
 
 const countiesBorderLayer: LayerProps = {
   id: 'counties-border',
   type: 'line',
   paint: {
-    'line-color': '#ffffff',
+    'line-color': SURFACE,
     'line-width': 0.5,
   },
 };
 
-/** Shared plasma step scale (matches the choropleth + legend). */
-const MATH_COLOR_STEPS = [
-  0,  '#0d0887',
-  25, '#6a00a8',
-  35, '#b12a90',
-  45, '#e16462',
-  55, '#fca636',
-  65, '#f0f921',
-] as const;
+const MATH_COLOR_STEPS = MATH_STEP_EXPR;
 
-const LEGEND = [
-  { color: '#dde2ea', label: 'No data' },
-  { color: '#0d0887', label: '< 25%' },
-  { color: '#6a00a8', label: '25–35%' },
-  { color: '#b12a90', label: '35–45%' },
-  { color: '#e16462', label: '45–55%' },
-  { color: '#fca636', label: '55–65%' },
-  { color: '#f0f921', label: '≥ 65%' },
-];
+const LEGEND = [{ color: NO_DATA, label: 'No data' }, ...MATH_BINS];
 
 /** Minimal school shape needed for map markers. */
 export interface SchoolPoint {
@@ -154,12 +139,12 @@ export default function CountyMap({
       'fill-color': [
         'step',
         ['coalesce', ['get', 'avg_math_pct_prof'], -1],
-        '#dde2ea',
+        NO_DATA,
         ...MATH_COLOR_STEPS,
       ] as any,
       'fill-opacity': selectedCounty
         ? (['case', ['==', ['get', 'fips'], selectedCounty], 0.35, 0.12] as any)
-        : 0.75,
+        : 0.9,
     },
   }), [selectedCounty]);
 
@@ -171,7 +156,7 @@ export default function CountyMap({
       type: 'line',
       filter: ['==', ['get', 'fips'], selectedCounty] as any,
       paint: {
-        'line-color': '#2563eb',
+        'line-color': ACCENT,
         'line-width': 2,
       },
     };
@@ -204,10 +189,10 @@ export default function CountyMap({
       'circle-color': [
         'step',
         ['coalesce', ['get', 'math'], -1],
-        '#9aa3b5',
+        NO_DATA,
         ...MATH_COLOR_STEPS,
       ] as any,
-      'circle-stroke-color': '#ffffff',
+      'circle-stroke-color': SURFACE,
       'circle-stroke-width': 1.5,
       'circle-opacity': 0.95,
     },
@@ -258,7 +243,7 @@ export default function CountyMap({
 
   if (!geojson || !bounds) {
     return (
-      <div className="w-full h-full rounded-lg bg-[var(--surface)] animate-pulse flex items-center justify-center text-[var(--muted)] text-sm">
+      <div className="w-full h-full skeleton flex items-center justify-center text-[var(--muted)] text-sm">
         Loading counties…
       </div>
     );
@@ -277,7 +262,7 @@ export default function CountyMap({
         onMouseMove={onMouseMove}
         onMouseLeave={onMouseLeave}
         onClick={onClick}
-        style={{ width: '100%', height: '100%' }}
+        style={{ width: '100%', height: '100%', borderRadius: 14 }}
         attributionControl={false}
       >
         <Source id="counties" type="geojson" data={geojson}>
@@ -295,15 +280,15 @@ export default function CountyMap({
       {/* Back button */}
       <button
         onClick={onBack}
-        className="absolute top-3 left-3 z-10 bg-[var(--surface)] border border-[var(--border)] text-sm px-3 py-1.5 rounded shadow-sm hover:bg-[var(--row-hover)] transition-colors"
+        className="absolute top-3 left-3 z-10 rounded-full bg-[var(--surface)] border border-[var(--border)] text-sm font-medium px-3.5 py-1.5 shadow-sm hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
       >
-        ← Back
+        ← All states
       </button>
 
       {/* Tooltip */}
       {hoverInfo && (
         <div
-          className="pointer-events-none absolute z-10 bg-[var(--surface)] border border-[var(--border)] rounded px-3 py-2 text-sm space-y-0.5 shadow-md"
+          className="pointer-events-none absolute z-10 card px-3 py-2 text-sm space-y-0.5 tabular"
           style={{ left: hoverInfo.x + 10, top: hoverInfo.y + 10 }}
         >
           {hoverInfo.kind === 'school' ? (
@@ -350,16 +335,18 @@ export default function CountyMap({
       )}
 
       {/* Legend */}
-      <div className="absolute bottom-4 left-4 z-10 bg-[var(--surface)] border border-[var(--border)] rounded px-3 py-2 space-y-1">
-        <div className="text-xs font-semibold text-[var(--text)] mb-1">
-          {selectedCounty ? 'Schools · Gr. 8 Math Proficiency' : 'Gr. 8 Math Proficiency'}
+      <div className="absolute bottom-3 left-3 z-10 rounded-xl bg-[var(--surface)]/95 backdrop-blur border border-[var(--border)] px-3 py-2 shadow-sm">
+        <div className="text-[0.65rem] font-semibold uppercase tracking-[0.12em] text-[var(--muted)] mb-1.5">
+          {selectedCounty ? 'Schools · Gr. 8 math % proficient' : 'Gr. 8 math % proficient'}
         </div>
-        {LEGEND.map(({ color, label }) => (
-          <div key={label} className="flex items-center gap-2 text-xs text-[var(--muted)]">
-            <span className="w-3 h-3 rounded-sm flex-shrink-0" style={{ backgroundColor: color }} />
-            {label}
-          </div>
-        ))}
+        <div className="flex items-end gap-0.5">
+          {LEGEND.map(({ color, label }, i) => (
+            <div key={label} className={i === 0 ? 'mr-2 flex flex-col items-center' : 'flex flex-col items-center'}>
+              <span className="block h-2.5 w-9 rounded-[3px]" style={{ backgroundColor: color }} />
+              <span className="mt-1 text-[0.62rem] text-[var(--muted)] tabular whitespace-nowrap">{label}</span>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

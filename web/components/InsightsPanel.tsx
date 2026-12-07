@@ -163,17 +163,19 @@ export default function InsightsPanel({ context, ready }: InsightsPanelProps) {
   }, [chat]);
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
+    <div className="card overflow-hidden">
+      <div className="grid lg:grid-cols-[1.15fr_1fr]">
       {/* ── Narrative summary ── */}
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-semibold flex items-center gap-2">
-          <span className="text-[var(--accent)]">✦</span>
-          AI Insights — {context.label}
-        </h3>
+      <div className="p-6 sm:p-7 space-y-4 border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[linear-gradient(160deg,var(--accent-soft)_0%,transparent_45%)]">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="eyebrow flex items-center gap-1.5"><span aria-hidden>✦</span> AI reading</div>
+          <h3 className="font-display text-2xl font-semibold tracking-tight mt-1">{context.label}</h3>
+        </div>
         <button
           onClick={generateSummary}
           disabled={summaryStatus === 'loading' || !ready}
-          className="text-sm text-[var(--accent)] border border-[var(--border)] rounded px-3 py-1 hover:bg-[var(--row-hover)] transition-colors disabled:opacity-50"
+          className="shrink-0 text-sm font-medium text-[var(--accent)] border border-[var(--border-strong)] bg-[var(--surface)] rounded-full px-3.5 py-1.5 hover:border-[var(--accent)] transition-colors disabled:opacity-50"
         >
           {summaryStatus === 'loading' && summary === '' ? 'Thinking…' : 'Regenerate'}
         </button>
@@ -183,27 +185,34 @@ export default function InsightsPanel({ context, ready }: InsightsPanelProps) {
         <p className="text-sm text-red-600">{summaryError}</p>
       ) : summary === '' && summaryStatus === 'loading' ? (
         <div className="space-y-2">
-          <div className="h-4 rounded bg-[var(--row-hover)] animate-pulse w-full" />
-          <div className="h-4 rounded bg-[var(--row-hover)] animate-pulse w-11/12" />
-          <div className="h-4 rounded bg-[var(--row-hover)] animate-pulse w-4/5" />
+          <div className="h-4 rounded skeleton w-full" />
+          <div className="h-4 rounded skeleton w-11/12" />
+          <div className="h-4 rounded skeleton w-4/5" />
         </div>
       ) : (
-        <p className="text-[var(--text)] leading-relaxed whitespace-pre-wrap">
+        <p className="font-display text-[1.08rem] text-[var(--text)] leading-[1.7] whitespace-pre-wrap">
           {summary || 'Select data to generate a summary.'}
           {summaryStatus === 'loading' && <span className="animate-pulse">▍</span>}
         </p>
       )}
+      <p className="text-xs text-[var(--muted)]">
+        Generated from the numbers on screen. Association, not causation.
+      </p>
+      </div>
 
       {/* ── Q&A ── */}
-      <div className="border-t border-[var(--border)] pt-4 space-y-3">
+      <div className="p-6 sm:p-7 flex flex-col gap-3">
+        <div className="text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+          Ask the data
+        </div>
         {chat.length === 0 && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-col gap-2">
             {SUGGESTIONS.map(s => (
               <button
                 key={s}
                 onClick={() => ask(s)}
                 disabled={chatBusy || !ready}
-                className="text-sm text-[var(--muted)] border border-[var(--border)] rounded-full px-3 py-1.5 hover:bg-[var(--row-hover)] hover:text-[var(--text)] transition-colors disabled:opacity-50"
+                className="text-left text-sm text-[var(--text)] border border-[var(--border)] bg-[var(--bg)] rounded-xl px-3.5 py-2.5 hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors disabled:opacity-50"
               >
                 {s}
               </button>
@@ -218,7 +227,7 @@ export default function InsightsPanel({ context, ready }: InsightsPanelProps) {
                 key={i}
                 className={
                   turn.role === 'user'
-                    ? 'ml-auto max-w-[85%] rounded-lg bg-[var(--accent)] text-white px-3 py-2 text-sm w-fit'
+                    ? 'ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-[var(--text)] text-[var(--bg)] px-3.5 py-2 text-sm w-fit'
                     : 'max-w-[95%] text-[var(--text)] text-sm leading-relaxed whitespace-pre-wrap'
                 }
               >
@@ -239,23 +248,24 @@ export default function InsightsPanel({ context, ready }: InsightsPanelProps) {
             e.preventDefault();
             ask(input);
           }}
-          className="flex gap-2"
+          className="flex gap-2 mt-auto"
         >
           <input
             value={input}
             onChange={e => setInput(e.target.value)}
             placeholder="Ask anything about the data on screen…"
             disabled={!ready}
-            className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-sm placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--accent)]"
+            className="flex-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] px-4 py-2.5 text-sm placeholder:text-[var(--muted)] focus:outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
           />
           <button
             type="submit"
             disabled={chatBusy || !input.trim() || !ready}
-            className="rounded-lg bg-[var(--accent)] text-white text-sm px-4 py-2 hover:opacity-90 transition-opacity disabled:opacity-50"
+            className="rounded-full bg-[var(--accent)] text-white text-sm font-medium px-5 py-2.5 hover:opacity-90 transition-opacity disabled:opacity-40"
           >
             {chatBusy ? '…' : 'Ask'}
           </button>
         </form>
+      </div>
       </div>
     </div>
   );

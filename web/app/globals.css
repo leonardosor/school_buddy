@@ -1,22 +1,88 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-display: var(--font-fraunces), Georgia, serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
 :root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --border: #dde2ea;
-  --text: #1e2530;
-  --muted: #5b6474;
-  --accent: #2563eb;
-  --row-hover: #eaeef4;
+  --bg: #f5f1e8;          /* warm paper */
+  --surface: #fffdf9;     /* cards */
+  --surface-2: #efe9dd;   /* recessed / skeleton */
+  --border: #e2dbcc;
+  --border-strong: #cfc5b1;
+  --text: #1c1a17;        /* ink */
+  --muted: #6b645a;
+  --accent: #b4441e;      /* terracotta: selection + interaction, never data */
+  --accent-soft: #f4dfd3;
+  --data: #257de0;        /* data blue */
+  --row-hover: #f6f0e4;
 }
 
 html {
-  /* Larger base size: all rem-based Tailwind sizes scale up from this */
-  font-size: 18px;
+  font-size: 17px;
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
   background-color: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Section eyebrow: "01 — Income & math" */
+.eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgba(28, 26, 23, 0.03), 0 8px 24px -16px rgba(28, 26, 23, 0.12);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 0%, #f7f2e8 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 14px;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.rise {
+  animation: rise 0.5s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .skeleton { animation: none; }
+}
+
+/* MapLibre controls blend with the paper theme */
+.maplibregl-ctrl-group {
+  border-radius: 10px !important;
+  box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.2) !important;
 }

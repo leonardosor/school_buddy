@@ -11,6 +11,7 @@ import {
   Legend,
   CartesianGrid,
 } from 'recharts';
+import { BAND_COLORS, SURFACE } from '@/lib/theme';
 
 interface DataPoint {
   x: number; // pct_high_income
@@ -27,10 +28,10 @@ interface IncomeBracketChartProps {
 
 /** Proficiency bands used for the stacks (grade-8 math % proficient). */
 const BANDS = [
-  { key: 'lt25', label: '< 25%', color: '#0d0887', test: (y: number) => y < 25 },
-  { key: 'b2550', label: '25–50%', color: '#b12a90', test: (y: number) => y >= 25 && y < 50 },
-  { key: 'b5075', label: '50–75%', color: '#fca636', test: (y: number) => y >= 50 && y < 75 },
-  { key: 'gte75', label: '≥ 75%', color: '#f0f921', test: (y: number) => y >= 75 },
+  { key: 'lt25', label: '< 25%', color: BAND_COLORS[0], test: (y: number) => y < 25 },
+  { key: 'b2550', label: '25–50%', color: BAND_COLORS[1], test: (y: number) => y >= 25 && y < 50 },
+  { key: 'b5075', label: '50–75%', color: BAND_COLORS[2], test: (y: number) => y >= 50 && y < 75 },
+  { key: 'gte75', label: '≥ 75%', color: BAND_COLORS[3], test: (y: number) => y >= 75 },
 ] as const;
 
 interface BracketRow {
@@ -101,7 +102,7 @@ function CustomTooltip({ active, payload, label, unitLabel }: any) {
   const row = payload[0]?.payload as BracketRow;
   if (!row) return null;
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded px-3 py-2 text-sm space-y-0.5">
+    <div className="card px-3 py-2 text-sm space-y-0.5 tabular">
       <div className="font-semibold">Income {label}</div>
       <div className="text-[var(--muted)] text-xs pb-1">
         {row.n.toLocaleString()} {unitLabel ?? 'schools'} in bracket
@@ -128,46 +129,50 @@ export default function IncomeBracketChart({
   const rows = useMemo(() => buildRows(data), [data]);
 
   if (loading) {
-    return <div className="h-80 rounded-lg bg-[var(--surface)] animate-pulse" />;
+    return <div className="h-80 skeleton" />;
   }
 
   if (rows.length === 0) {
     return (
-      <div className="h-80 rounded-lg bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--muted)] text-sm">
+      <div className="h-80 card flex items-center justify-center text-[var(--muted)] text-sm">
         Not enough data for income brackets
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4">
+    <div className="card p-5">
       <ResponsiveContainer width="100%" height={320}>
         <BarChart data={rows} margin={{ top: 10, right: 10, bottom: 28, left: 10 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <CartesianGrid stroke="var(--border)" vertical={false} />
           <XAxis
             dataKey="bracket"
-            tick={{ fill: 'var(--muted)', fontSize: 13 }}
+            tick={{ fill: 'var(--muted)', fontSize: 12 }}
+            axisLine={false}
+            tickLine={false}
             label={{
               value: 'High-income share — quintile brackets',
               position: 'insideBottom',
               offset: -14,
               fill: 'var(--muted)',
-              fontSize: 13,
+              fontSize: 12,
             }}
           />
           <YAxis
             domain={[0, 100]}
             tickFormatter={(v: number) => `${v}%`}
-            tick={{ fill: 'var(--muted)', fontSize: 13 }}
+            tick={{ fill: 'var(--muted)', fontSize: 12 }}
+            axisLine={false}
+            tickLine={false}
           />
           <Tooltip
-            cursor={{ fill: 'rgba(0,0,0,0.04)' }}
+            cursor={{ fill: 'rgba(28,26,23,0.04)' }}
             content={<CustomTooltip unitLabel={unitLabel} />}
           />
           <Legend
             verticalAlign="top"
             formatter={(value: string) => (
-              <span style={{ color: 'var(--muted)', fontSize: 13 }}>{value}</span>
+              <span style={{ color: 'var(--muted)', fontSize: 12 }}>{value}</span>
             )}
           />
           {BANDS.map(band => (
@@ -177,7 +182,9 @@ export default function IncomeBracketChart({
               name={`Math ${band.label}`}
               stackId="prof"
               fill={band.color}
-              fillOpacity={0.85}
+              stroke={SURFACE}
+              strokeWidth={2}
+              maxBarSize={88}
             />
           ))}
         </BarChart>
