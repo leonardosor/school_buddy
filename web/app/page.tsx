@@ -62,11 +62,6 @@ function pearsonR(pts: { x: number; y: number }[]): number | null {
   return +(sxy / Math.sqrt(sxx * syy)).toFixed(3);
 }
 
-/* ── Extra correlation panels (beyond income vs. math) ──
- * Each metric pairs independently against math_pct_prof: a school-level field
- * for the drilled-in scatter, and precomputed county_stats / state_stats
- * fields (avg / pearson_r / n) for the Pearson panel, mirroring the
- * income/math fields the export script already produces. */
 interface ExtraMetric {
   key: string;
   label: string;
@@ -254,18 +249,27 @@ export default function Home() {
     (selectedState !== null && selectedCounty === null && states === undefined);
 
   // Per-state factor aggregates for the national view (see /api/factors).
-  // undefined = loading, null = unavailable.
+  // We try the precomputed state_stats fields first, then fall back to this
+  // API. Cache in sessionStorage to survive page reloads.
   const [stateFactors, setStateFactors] = useState<
     Map<string, Record<string, { avg: number | null; r: number | null; n: number }>> | null | undefined
   >(undefined);
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/factors')
+    // Try sessionStorage cache first
+    try {
+      const cached = sessionStorage.getItem('eduinsight_factors');
+      if (cached) setStateFactors(new Map(JSON.parse(cached)));
+    } catch { /* ignore */ }
+    fetch('/api/factors', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((j: { states: ({ state: string } & Record<string, { avg: number | null; r: number | null; n: number }>)[] }) => {
-        if (!cancelled) setStateFactors(new Map(j.states.map(s => [s.state, s])));
+        if (!cancelled) {
+          setStateFactors(new Map(j.states.map(s => [s.state, s])));
+          try { sessionStorage.setItem('eduinsight_factors', JSON.stringify([...new Map(j.states.map(s => [s.state, s]).entries())])); } catch { /* quota */ }
+        }
       })
-      .catch(() => { if (!cancelled) setStateFactors(null); });
+      .catch(() => { if (!cancelled) setStateFactors(prev => prev ?? null); });
     return () => { cancelled = true; };
   }, []);
 
@@ -277,6 +281,7 @@ export default function Home() {
 
       // School-level x value. student_teacher_ratio may be absent from older
       // imports, so derive it from enrollment / teachers_fte when needed.
+      // Walkability and reading are raw fields; we just return them directly.
       const xOf = (s: Row): number | null => {
         const v = s[m.schoolField];
         if (typeof v === 'number' && isFinite(v)) return v;
@@ -301,15 +306,26 @@ export default function Home() {
       } else if (selectedState) {
         scatter = toPoints((statedistricts ?? []) as unknown as Row[]);
       } else {
-        // Prefer state_stats fields; fall back to /api/factors aggregates
-        // (state_stats from older imports lacks the factor fields).
+        // National: prefer state_stats fields; if missing, skip (we can't
+        // recompute from school level without a full DB scan).
         scatter = ((states ?? []) as unknown as (Record<string, unknown> & { state: string; avg_math_pct_prof: number })[])
           .flatMap(s => {
-            const x = (s[m.avgKey] as number | null | undefined) ?? stateFactors?.get(s.state)?.[m.key]?.avg ?? null;
+            const x = s[m.avgKey] as number | null | undefined;
             return x != null && s.avg_math_pct_prof != null
               ? [{ x, y: s.avg_math_pct_prof, name: s.state }]
               : [];
           });
+        // If scatter is empty and stateFactors loaded, use the API as fallback
+        if (scatter.length === 0 && stateFactors !== undefined && stateFactors !== null) {
+          scatter = ((states ?? []) as unknown as (Record<string, unknown> & { state: string; avg_math_pct_prof: number })[])
+            .flatMap(s => {
+              const sf = stateFactors.get(s.state);
+              const x = sf?.[m.key]?.avg;
+              return x != null && s.avg_math_pct_prof != null
+                ? [{ x, y: s.avg_math_pct_prof, name: s.state }]
+                : [];
+            });
+        }
       }
 
       let pearson: { r: number | null; count?: number; label: string; unit?: string } | null = null;
@@ -341,7 +357,7 @@ export default function Home() {
       const loading =
         (selectedState !== null && selectedCounty !== null && schools === undefined) ||
         (selectedState !== null && selectedCounty === null && statedistricts === undefined) ||
-        (selectedState === null && (states === undefined || stateFactors === undefined));
+        (selectedState === null && states === undefined);
 
       return { scatter, pearson, loading };
     },
