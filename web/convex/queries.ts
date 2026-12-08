@@ -108,3 +108,13 @@ export const getCountyStats = query({
     return rows[0] ?? null;
   },
 });
+
+// ── Extra metrics (factor analysis) ──────────────────────────────────────────
+
+/** Return all districts with fields needed for factor correlations. */
+export const listAllDistrictsForFactors = query({
+  args: {},
+  handler: async (ctx) => {
+    return ctx.db.query("districts").collect();
+  },
+});
