@@ -71,3 +71,4 @@ scripts/**/convex_export/
 
 # convex data exports
 scripts/**/convex_export/
+web/scripts/convex_export/

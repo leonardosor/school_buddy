@@ -248,29 +248,41 @@ export default function Home() {
     (selectedState !== null && selectedCounty !== null && counties === undefined) ||
     (selectedState !== null && selectedCounty === null && states === undefined);
 
-  // Per-state factor aggregates for the national view (see /api/factors).
-  // state_stats predates the factor fields, and one Convex query can't scan
-  // every district (per-query read limit), so the API fans out per state.
+  // "Beyond income" factor data ships as static JSON (public/factors/, built by
+  // scripts/build_factor_files.mjs) so it doesn't depend on which Convex
+  // deployment has the newer district fields. national.json = per-state
+  // aggregates; <STATE>.json = ncessch -> [student_teacher_ratio, walkability, reading].
+  type FactorStat = { avg: number | null; r: number | null; n: number };
   const [stateFactors, setStateFactors] = useState<
-    Map<string, Record<string, { avg: number | null; r: number | null; n: number }>> | null | undefined
+    Map<string, Record<string, FactorStat>> | null | undefined
   >(undefined);
   useEffect(() => {
     let cancelled = false;
-    try {
-      const cached = sessionStorage.getItem('eduinsight_factors');
-      if (cached) setStateFactors(new Map(JSON.parse(cached)));
-    } catch { /* ignore */ }
-    fetch('/api/factors')
+    fetch('/factors/national.json')
       .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((j: { states: ({ state: string } & Record<string, { avg: number | null; r: number | null; n: number }>)[] }) => {
-        if (cancelled) return;
-        const entries = j.states.map(s => [s.state, s] as const);
-        setStateFactors(new Map(entries));
-        try { sessionStorage.setItem('eduinsight_factors', JSON.stringify(entries)); } catch { /* quota */ }
+      .then((j: Record<string, Record<string, FactorStat>>) => {
+        if (!cancelled) setStateFactors(new Map(Object.entries(j)));
       })
-      .catch(() => { if (!cancelled) setStateFactors(prev => prev ?? null); });
+      .catch(() => { if (!cancelled) setStateFactors(null); });
     return () => { cancelled = true; };
   }, []);
+
+  const [schoolFactors, setSchoolFactors] = useState<{
+    state: string;
+    map: Record<string, (number | null)[]> | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!selectedState) return;
+    let cancelled = false;
+    fetch(`/factors/${selectedState}.json`)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((map: Record<string, (number | null)[]>) => {
+        if (!cancelled) setSchoolFactors({ state: selectedState, map });
+      })
+      .catch(() => { if (!cancelled) setSchoolFactors({ state: selectedState, map: null }); });
+    return () => { cancelled = true; };
+  }, [selectedState]);
+  const schoolFactorsReady = !selectedState || schoolFactors?.state === selectedState;
 
   // Fixed extra scatter/Pearson panels — same drill-down logic as the
   // income-vs-math chart above, generalized over EXTRA_METRICS.
@@ -281,9 +293,13 @@ export default function Home() {
       // School-level x value. student_teacher_ratio may be absent from older
       // imports, so derive it from enrollment / teachers_fte when needed.
       // Walkability and reading are raw fields; we just return them directly.
+      const fIdx = EXTRA_METRICS.indexOf(m);
+      const fMap = schoolFactors?.state === selectedState ? schoolFactors.map : null;
       const xOf = (s: Row): number | null => {
         const v = s[m.schoolField];
         if (typeof v === 'number' && isFinite(v)) return v;
+        const fv = fMap?.[s.ncessch as string]?.[fIdx];
+        if (fv != null) return fv;
         if (m.key === 'student_teacher_ratio') {
           const e = s.enrollment as number | null | undefined;
           const t = s.teachers_fte as number | null | undefined;
@@ -305,7 +321,7 @@ export default function Home() {
       } else if (selectedState) {
         scatter = toPoints((statedistricts ?? []) as unknown as Row[]);
       } else {
-        // National: prefer precomputed state_stats fields, else /api/factors.
+        // National: prefer precomputed state_stats fields, else national.json.
         type StateRow = Record<string, unknown> & { state: string; avg_math_pct_prof: number };
         const stateRows = (states ?? []) as unknown as StateRow[];
         scatter = stateRows.flatMap(s => {
@@ -354,11 +370,12 @@ export default function Home() {
       const loading =
         (selectedState !== null && selectedCounty !== null && schools === undefined) ||
         (selectedState !== null && selectedCounty === null && statedistricts === undefined) ||
+        (selectedState !== null && scatter.length === 0 && !schoolFactorsReady) ||
         (selectedState === null && (states === undefined || (scatter.length === 0 && stateFactors === undefined)));
 
       return { scatter, pearson, loading };
     },
-    [selectedState, selectedCounty, schools, statedistricts, states, counties, countyNames, stateFactors]
+    [selectedState, selectedCounty, schools, statedistricts, states, counties, countyNames, stateFactors, schoolFactors, schoolFactorsReady]
   );
 
   const extraMetricPanels = useMemo(
