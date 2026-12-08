@@ -170,8 +170,6 @@ export default function Home() {
     api.queries.listDistrictsByState,
     selectedState && !selectedCounty ? { state: selectedState } : 'skip'
   );
-  // All districts with extra-metric fields — computed client-side, single fast query
-  const allDistricts = useQuery(api.queries.listAllDistrictsForFactors);
 
   // Table sort state (shared slot; reset whenever drill level changes)
   const [sort, setSort] = useState<SortState>({ key: "math", dir: "desc" });
@@ -250,72 +248,29 @@ export default function Home() {
     (selectedState !== null && selectedCounty !== null && counties === undefined) ||
     (selectedState !== null && selectedCounty === null && states === undefined);
 
-  // Per-state (x, math) pairs for extra metrics — computed client-side in one pass.
-  // Single Convex query (listAllDistrictsForFactors) — fast on Vercel cold starts.
-  const statePaired = useMemo(() => {
-    const rows = allDistricts ?? [];
-    const buckets = new Map<string, { x: Map<string, { x: number; y: number }[]> }>();
-    for (const r of rows) {
-      const state = r.state;
-      if (!state || r.math_pct_prof == null) continue;
-      let b = buckets.get(state);
-      if (!b) { b = { x: new Map() }; buckets.set(state, b); }
-      for (const m of EXTRA_METRICS) {
-        let x: number | null = null;
-        if (m.key === 'student_teacher_ratio') {
-          const e = r.enrollment as number | undefined;
-          const t = r.teachers_fte as number | undefined;
-          if (e != null && t != null && t > 0) x = +(e / t).toFixed(2);
-        } else {
-          x = (r as Record<string, unknown>)[m.schoolField] as number | null | undefined;
-        }
-        if (x != null) {
-          let pts = b.x.get(m.key);
-          if (!pts) { pts = []; b.x.set(m.key, pts); }
-          pts.push({ x, y: r.math_pct_prof });
-        }
-      }
-    }
-    // Compute Pearson r for each state+metric pair
-    const result = new Map<string, Record<string, { avg: number | null; r: number | null; n: number }>>();
-    const avgMap = new Map<string, { sum: number; n: number }>();
-    for (const r of rows) {
-      const state = r.state;
-      if (!state) continue;
-      for (const m of EXTRA_METRICS) {
-        let x: number | null = null;
-        if (m.key === 'student_teacher_ratio') {
-          const e = r.enrollment as number | undefined;
-          const t = r.teachers_fte as number | undefined;
-          if (e != null && t != null && t > 0) x = +(e / t).toFixed(2);
-        } else {
-          x = (r as Record<string, unknown>)[m.schoolField] as number | null | undefined;
-        }
-        if (x != null) {
-          let a = avgMap.get(state + ':' + m.key);
-          if (!a) { a = { sum: 0, n: 0 }; avgMap.set(state + ':' + m.key, a); }
-          a.sum += x;
-          a.n++;
-        }
-      }
-    }
-    const avgResolved = new Map<string, number>();
-    for (const [k, v] of avgMap) avgResolved.set(k, +(v.sum / v.n).toFixed(2));
-
-    for (const [state, b] of buckets) {
-      const entry: Record<string, { avg: number | null; r: number | null; n: number }> = {};
-      for (const m of EXTRA_METRICS) {
-        const pts = b.x.get(m.key) ?? [];
-        const n = pts.length;
-        const key = state + ':' + m.key;
-        const avg = avgResolved.get(key) ?? null;
-        const r = n >= 3 ? pearsonR(pts) : null;
-        entry[m.key] = { avg, r, n };
-      }
-      result.set(state, entry);
-    }
-    return result;
-  }, [allDistricts]);
+  // Per-state factor aggregates for the national view (see /api/factors).
+  // state_stats predates the factor fields, and one Convex query can't scan
+  // every district (per-query read limit), so the API fans out per state.
+  const [stateFactors, setStateFactors] = useState<
+    Map<string, Record<string, { avg: number | null; r: number | null; n: number }>> | null | undefined
+  >(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const cached = sessionStorage.getItem('eduinsight_factors');
+      if (cached) setStateFactors(new Map(JSON.parse(cached)));
+    } catch { /* ignore */ }
+    fetch('/api/factors')
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: { states: ({ state: string } & Record<string, { avg: number | null; r: number | null; n: number }>)[] }) => {
+        if (cancelled) return;
+        const entries = j.states.map(s => [s.state, s] as const);
+        setStateFactors(new Map(entries));
+        try { sessionStorage.setItem('eduinsight_factors', JSON.stringify(entries)); } catch { /* quota */ }
+      })
+      .catch(() => { if (!cancelled) setStateFactors(prev => prev ?? null); });
+    return () => { cancelled = true; };
+  }, []);
 
   // Fixed extra scatter/Pearson panels — same drill-down logic as the
   // income-vs-math chart above, generalized over EXTRA_METRICS.
@@ -350,14 +305,19 @@ export default function Home() {
       } else if (selectedState) {
         scatter = toPoints((statedistricts ?? []) as unknown as Row[]);
       } else {
-        // National: use client-side computed state averages from raw districts
-        // (single Convex query — no /api/factors fan-out needed)
-        const sp = statePaired;
-        if (sp && sp.size > 0) {
-          scatter = ((states ?? []) as unknown as (Record<string, unknown> & { state: string; avg_math_pct_prof: number })[])
+        // National: prefer precomputed state_stats fields, else /api/factors.
+        type StateRow = Record<string, unknown> & { state: string; avg_math_pct_prof: number };
+        const stateRows = (states ?? []) as unknown as StateRow[];
+        scatter = stateRows.flatMap(s => {
+          const x = s[m.avgKey] as number | null | undefined;
+          return x != null && s.avg_math_pct_prof != null
+            ? [{ x, y: s.avg_math_pct_prof, name: s.state }]
+            : [];
+        });
+        if (scatter.length === 0 && stateFactors) {
+          scatter = stateRows
             .flatMap(s => {
-              const p = sp.get(s.state);
-              const x = p?.[m.key]?.avg;
+              const x = stateFactors.get(s.state)?.[m.key]?.avg;
               return x != null && s.avg_math_pct_prof != null
                 ? [{ x, y: s.avg_math_pct_prof, name: s.state }]
                 : [];
@@ -394,7 +354,7 @@ export default function Home() {
       const loading =
         (selectedState !== null && selectedCounty !== null && schools === undefined) ||
         (selectedState !== null && selectedCounty === null && statedistricts === undefined) ||
-        (selectedState === null && (states === undefined || allDistricts === undefined));
+        (selectedState === null && (states === undefined || (scatter.length === 0 && stateFactors === undefined)));
 
       return { scatter, pearson, loading };
     },
@@ -402,8 +362,8 @@ export default function Home() {
   );
 
   const extraMetricPanels = useMemo(
-    () => allDistricts !== undefined ? EXTRA_METRICS.map(m => ({ metric: m, ...buildMetricPanel(m) })) : [],
-    [buildMetricPanel, allDistricts]
+    () => EXTRA_METRICS.map(m => ({ metric: m, ...buildMetricPanel(m) })),
+    [buildMetricPanel]
   );
 
   useEffect(() => {
@@ -722,7 +682,7 @@ export default function Home() {
       )}
 
       {/* ── 03 Other factors ── */}
-      {ready && allDistricts !== undefined && (
+      {ready && (
         <section className="pt-20 space-y-5">
           <SectionHead
             n="03"
